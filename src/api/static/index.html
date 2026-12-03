@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retail Sales Forecasting &amp; Inventory Health</title>
+<style>
+  :root {
+    --bg: #f6f8fa;
+    --card: #ffffff;
+    --ink: #16242e;
+    --muted: #5c6b75;
+    --line: #dce3e7;
+    --accent: #0b6e8a;
+    --warn: #b45309;
+    --danger: #b91c1c;
+    --ok: #15803d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 48px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+  .subtitle { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .controls {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 20px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  select, input[type="number"] {
+    padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; color: var(--ink); background: #fff;
+  }
+  .btn {
+    padding: 9px 16px; border: 0; border-radius: 6px; background: var(--accent); color: #fff;
+    font-weight: 600; font-size: 14px; cursor: pointer;
+  }
+  .btn:hover { opacity: 0.92; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .kpi-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .kpi-val { font-size: 28px; font-weight: 700; margin-top: 6px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .badge-ok { background: #dcfce7; color: var(--ok); }
+  .badge-risk { background: #fee2e2; color: var(--danger); }
+  .chart-card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 20px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  svg { width: 100%; height: 290px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Retail Sales Forecasting &amp; Inventory Health</h1>
+      <div class="subtitle">Store &times; SKU demand forecasting (XGBoost + MLflow) and stockout risk monitoring</div>
+    </div>
+    <a href="/docs" style="color:var(--accent); font-weight:600; text-decoration:none;">API Docs &rarr;</a>
+  </header>
+
+  <section class="controls">
+    <label class="field">Store
+      <select id="storeSelect"></select>
+    </label>
+    <label class="field">SKU
+      <select id="skuSelect"></select>
+    </label>
+    <label class="field">Horizon (days)
+      <input id="horizonInput" type="number" min="1" max="60" value="14">
+    </label>
+    <label class="field">Promotion Scenario
+      <select id="promoSelect">
+        <option value="0">Baseline (No Promo)</option>
+        <option value="1">What-If: Active Promo</option>
+      </select>
+    </label>
+    <button class="btn" id="refreshBtn">Update Forecast</button>
+  </section>
+
+  <section class="grid">
+    <div class="card"><div class="kpi-label">Latest Inventory Level</div><div class="kpi-val" id="kpiInv">--</div></div>
+    <div class="card"><div class="kpi-label">Stock Cover (Days)</div><div class="kpi-val" id="kpiCover">--</div></div>
+    <div class="card"><div class="kpi-label">Stockout Risk</div><div class="kpi-val" id="kpiRisk">--</div></div>
+    <div class="card"><div class="kpi-label">Sell-Through Rate</div><div class="kpi-val" id="kpiSell">--</div></div>
+    <div class="card"><div class="kpi-label">Forecast Model</div><div class="kpi-val" id="kpiModel" style="font-size:20px;">--</div></div>
+  </section>
+
+  <section class="chart-card">
+    <div class="chart-head">
+      <strong id="chartTitle">Sales History &amp; Demand Forecast (80% Interval)</strong>
+      <span class="subtitle">Solid: Observed Demand &bull; Dashed Blue: Forecast &bull; Shaded: 80% Empirical Band</span>
+    </div>
+    <svg id="chartSvg" viewBox="0 0 920 290" preserveAspectRatio="none"></svg>
+  </section>
+
+  <section class="card">
+    <strong style="display:block; margin-bottom:10px;">Forecast Horizon Table</strong>
+    <table>
+      <thead>
+        <tr><th>Date</th><th>Predicted Demand</th><th>Lower (80%)</th><th>Upper (80%)</th></tr>
+      </thead>
+      <tbody id="forecastBody"></tbody>
+    </table>
+  </section>
+</div>
+
+<script>
+async function init() {
+  const res = await fetch('/api/catalog');
+  const cat = await res.json();
+  const storeSel = document.getElementById('storeSelect');
+  const skuSel = document.getElementById('skuSelect');
+  cat.stores.forEach(s => { const o = document.createElement('option'); o.value = o.textContent = s; storeSel.appendChild(o); });
+  cat.skus.forEach(k => { const o = document.createElement('option'); o.value = o.textContent = k; skuSel.appendChild(o); });
+  document.getElementById('refreshBtn').addEventListener('click', loadAll);
+  await loadAll();
+}
+
+async function loadAll() {
+  const store = document.getElementById('storeSelect').value;
+  const sku = document.getElementById('skuSelect').value;
+  const horizon = document.getElementById('horizonInput').value || 14;
+  const promo = document.getElementById('promoSelect').value || 0;
+
+  const [salesRes, invRes, fcRes] = await Promise.all([
+    fetch(`/api/sales?store_id=${encodeURIComponent(store)}&sku_id=${encodeURIComponent(sku)}&limit=30`),
+    fetch(`/api/inventory?store_id=${encodeURIComponent(store)}&sku_id=${encodeURIComponent(sku)}`),
+    fetch(`/api/forecast?store_id=${encodeURIComponent(store)}&sku_id=${encodeURIComponent(sku)}&horizon=${horizon}&promotion=${promo}`)
+  ]);
+
+  const sales = await salesRes.json();
+  const inv = await invRes.json();
+  const fc = await fcRes.json();
+
+  const latestInv = inv.records[0];
+  document.getElementById('kpiInv').textContent = Math.round(latestInv.inventory_level);
+  document.getElementById('kpiCover').textContent = `${latestInv.stock_cover_days} d`;
+  document.getElementById('kpiSell').textContent = `${(latestInv.sell_through_rate * 100).toFixed(1)}%`;
+  document.getElementById('kpiRisk').innerHTML = latestInv.stockout_risk
+    ? '<span class="badge badge-risk">AT RISK</span>'
+    : '<span class="badge badge-ok">HEALTHY</span>';
+  document.getElementById('kpiModel').textContent = fc.model;
+
+  const tbody = document.getElementById('forecastBody');
+  tbody.innerHTML = fc.forecasts.map(r =>
+    `<tr><td>${r.date}</td><td>${r.predicted_demand}</td><td>${r.confidence_lower}</td><td>${r.confidence_upper}</td></tr>`
+  ).join('');
+
+  renderChart(sales.records, fc.forecasts, `${store} / ${sku}`);
+}
+
+function renderChart(history, forecasts, label) {
+  document.getElementById('chartTitle').textContent = `Sales History & Forecast — ${label}`;
+  const svg = document.getElementById('chartSvg');
+  const W = 920, H = 290, padL = 46, padR = 16, padT = 18, padB = 34;
+  const pts = [
+    ...history.map(r => ({ date: r.date, y: r.units_sold, kind: 'hist' })),
+    ...forecasts.map(r => ({ date: r.date, y: r.predicted_demand, lo: r.confidence_lower, hi: r.confidence_upper, kind: 'fc' }))
+  ];
+  const vals = pts.flatMap(p => p.kind === 'fc' ? [p.y, p.lo, p.hi] : [p.y]);
+  const maxY = Math.max(10, Math.ceil(Math.max(...vals) * 1.15));
+  const xAt = i => padL + (i / Math.max(1, pts.length - 1)) * (W - padL - padR);
+  const yAt = v => H - padB - (v / maxY) * (H - padT - padB);
+
+  const histPts = pts.map((p, i) => p.kind === 'hist' ? `${xAt(i)},${yAt(p.y)}` : null).filter(Boolean);
+  const firstFcIdx = history.length;
+  const fcPts = [
+    `${xAt(firstFcIdx - 1)},${yAt(history[history.length - 1].units_sold)}`,
+    ...forecasts.map((r, j) => `${xAt(firstFcIdx + j)},${yAt(r.predicted_demand)}`)
+  ];
+  const bandTop = forecasts.map((r, j) => `${xAt(firstFcIdx + j)},${yAt(r.confidence_upper)}`);
+  const bandBot = forecasts.slice().reverse().map((r, j) => `${xAt(firstFcIdx + forecasts.length - 1 - j)},${yAt(r.confidence_lower)}`);
+
+  svg.innerHTML = `
+    <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#cbd5e1"/>
+    <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#cbd5e1"/>
+    <text x="6" y="${padT + 8}" font-size="11" fill="#64748b">${maxY}</text>
+    <text x="6" y="${H - padB}" font-size="11" fill="#64748b">0</text>
+    <text x="${padL}" y="${H - 10}" font-size="11" fill="#64748b">${pts[0].date}</text>
+    <text x="${W - 92}" y="${H - 10}" font-size="11" fill="#64748b">${pts[pts.length - 1].date}</text>
+    <polygon points="${[...bandTop, ...bandBot].join(' ')}" fill="#0b6e8a" fill-opacity="0.14"/>
+    <polyline fill="none" stroke="#16242e" stroke-width="2.2" points="${histPts.join(' ')}"/>
+    <polyline fill="none" stroke="#0b6e8a" stroke-width="2.5" stroke-dasharray="6,4" points="${fcPts.join(' ')}"/>
+  `;
+}
+
+init();
+</script>
+</body>
+</html>

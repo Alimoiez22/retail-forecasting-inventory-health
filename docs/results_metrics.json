@@ -1,0 +1,26 @@
+{
+  "xgboost": {
+    "mae": 6.9021,
+    "rmse": 8.889,
+    "mape": 11.28,
+    "wape": 9.81
+  },
+  "naive_lag1": {
+    "mae": 15.9375,
+    "rmse": 22.0736,
+    "mape": 23.82,
+    "wape": 22.66
+  },
+  "seasonal_naive_lag7": {
+    "mae": 14.3172,
+    "rmse": 19.9526,
+    "mape": 21.51,
+    "wape": 20.36
+  },
+  "rolling_mean_28d": {
+    "mae": 11.7873,
+    "rmse": 16.5367,
+    "mape": 17.42,
+    "wape": 16.76
+  }
+}

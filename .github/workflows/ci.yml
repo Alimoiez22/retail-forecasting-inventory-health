@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Run unit and integration tests
+        run: pytest --cov=src --cov-report=term-missing
+
+      - name: Run end-to-end fixture pipeline
+        run: |
+          python -m src.data.etl --input data/fixtures/sample_sales_data.csv --output-dir /tmp/retail-ci-data
+          python -m src.models.train --data-dir /tmp/retail-ci-data --models-dir /tmp/retail-ci-models --tracking-uri sqlite:////tmp/mlflow-ci.db
