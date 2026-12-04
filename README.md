@@ -6,7 +6,7 @@
 
 An end-to-end data engineering and demand-forecasting pipeline for **Store × SKU** retail analytics: schema-validated ETL → inventory health KPIs → Star Schema export (`FactSales`, `FactInventory`, `FactForecast`, `DimStore`, `DimSKU`, `DimDate`) → chronological XGBoost forecasting tracked in MLflow → FastAPI service with an interactive web dashboard.
 
-Final Year Project (COSC-4301), BSc Computer Science (Artificial Intelligence), The Islamia University of Bahawalpur (2022–2026).
+Final Year Project (COSC-4301), BS Computer Science, The Islamia University of Bahawalpur (2022–2026).
 
 | | |
 |---|---|

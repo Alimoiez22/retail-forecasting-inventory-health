@@ -1,6 +1,8 @@
 # Runtime dependencies. Versions for numpy/pandas/scikit-learn/xgboost/mlflow match
 # the environment recorded by the MLflow run (Python 3.13).
 fastapi>=0.115
+opentelemetry-api<1.46  # 1.46 made get_logger arguments keyword-only, which breaks FastAPI telemetry
+opentelemetry-sdk<1.46
 uvicorn>=0.30
 pydantic>=2.7
 numpy==2.4.4
